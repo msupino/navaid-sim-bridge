@@ -48,6 +48,61 @@ $ curl http://localhost:2020/
 
 When `sim_ready: false`, position falls back to LLBG (Ben Gurion) so the iPad map shows something sensible at startup.
 
+## Control API (instructor station)
+
+Besides reading the pose, a client can change the simulator: put the aircraft somewhere, set the
+weather or the time, fail a system, or clear it all. NavAid's instructor station uses this.
+
+**It is off until you allow it**, because anyone on the network can reach the port:
+
+- C plugin: tick **Plugins > cvfr-bridge > Allow NavAid to control the sim** in X-Plane. The tick
+  is kept across runs (`Output/preferences/cvfr-bridge.prf`).
+- Python bridge: start it with `--allow-control`.
+- Fake: allowed by default; `--deny-control` to test the refusal.
+
+### `GET /control`
+
+What this bridge can change and what is changed now:
+
+```json
+{"control": true, "api": 1, "backend": "plugin",
+ "caps": {"place": true, "airport": true, "weather": true, "time": true,
+          "fail": ["engine", "vacuum", "pitot", "static", "gps", "radios", "electrical"]},
+ "failed": ["vacuum"], "weather": true, "zulu_sec": 43200}
+```
+
+A bridge from before this API answers `/control` with the pose (no `control` key), so a client
+can tell the user to update.
+
+### `POST /control`
+
+One JSON command per request (`Content-Type: text/plain` keeps browsers from preflighting; the
+bridge answers `OPTIONS` with CORS and `Access-Control-Allow-Private-Network: true` anyway):
+
+| `op` | Fields | What it does |
+| --- | --- | --- |
+| `place` | `lat`, `lon`, `alt_ft`, `hdg_true`, `kt` | Puts the aircraft there, flying (`XPLMPlaceUserAtLocation`) |
+| `airport` | `icao` | On the runway at that airport (`XPLMPlaceUserAtAirport`) |
+| `weather` | `wind_dir_true`, `wind_kt`, `gust_kt`, `vis_m`, `qnh_hpa`, `temp_c`, `cloud_cover` (0–1), `cloud_base_ft`, `cloud_top_ft`, `radius_nm` | Sets the weather around the aircraft (X-Plane 12.3+ weather API) |
+| `time` | `zulu_sec`, optional `day` | Sets the time of day |
+| `fail` | `item`, `on` | Fails (`on: true`) or restores one of `caps.fail` |
+| `reset` | — | Restores every failure and takes the bridge's weather away |
+
+Answers: `200 {"ok":true}`; `400` bad request; `403` control is off; `404` unknown path;
+`501` this backend can't (`{"error":"unsupported"}`); `503` busy.
+
+What each backend can do:
+
+| | C plugin | Python bridge | Fake |
+| --- | --- | --- | --- |
+| place / airport | yes | no | place (flies on from the point) |
+| weather | X-Plane 12.3+ | no | wind and QNH in the pose |
+| time | yes | yes (UDP `DREF`) | yes |
+| fail | the items X-Plane has (checked at load) | yes (UDP `DREF`) | yes |
+
+The C plugin's control code is tested without the SDK: `c/test/run.sh` builds `plugin.c`
+against stub headers and a stand-in X-Plane and checks every command over real HTTP.
+
 ## Which backend should you use?
 
 Decision tree:

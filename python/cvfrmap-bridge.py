@@ -67,6 +67,75 @@ RREF_FIELDS: list[tuple[int, str, str]] = [   # (rref_index, dataref_path, field
 ]
 RREF_KEY: dict[int, str] = {idx: name for idx, _, name in RREF_FIELDS}
 
+# --- Instructor control (README "Control API") -------------------------
+# Over UDP this backend can set datarefs (DREF): the time and failures.
+# Placing the aircraft and setting the weather need the C plugin; they are
+# reported as unavailable. Off unless started with --allow-control:
+# anyone on the network can reach this port.
+FAILS = {
+    "engine":     ["sim/operation/failures/rel_engfai0"],
+    "vacuum":     ["sim/operation/failures/rel_vacuum"],
+    "pitot":      ["sim/operation/failures/rel_pitot"],
+    "static":     ["sim/operation/failures/rel_static"],
+    "gps":        ["sim/operation/failures/rel_g_gps"],
+    "radios":     ["sim/operation/failures/rel_com1", "sim/operation/failures/rel_com2",
+                   "sim/operation/failures/rel_nav1", "sim/operation/failures/rel_nav2"],
+    "electrical": ["sim/operation/failures/rel_genera0"],
+}
+FAIL_NOW = 6
+control_allowed = False
+failed: set[str] = set()        # what this bridge has failed (UDP gives no read-back here)
+_dref_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+
+def dref_packet(name: str, value: float) -> bytes:
+    """X-Plane's DREF message: 'DREF\\0', a little-endian float, the name in 500 bytes."""
+    return b"DREF\x00" + struct.pack("<f", float(value)) + name.encode().ljust(500, b"\x00")
+
+
+def send_dref(name: str, value: float) -> None:
+    _dref_sock.sendto(dref_packet(name, value), (XP_HOST, XP_PORT))
+
+
+def control_status() -> dict:
+    return {"control": control_allowed, "api": 1, "backend": "python",
+            "caps": {"place": False, "airport": False, "weather": False, "time": True,
+                     "fail": list(FAILS)},
+            "failed": sorted(failed), "weather": False, "zulu_sec": None}
+
+
+def control_command(cmd: dict) -> tuple[int, dict]:
+    """One POST /control command. Returns (HTTP status, JSON body)."""
+    if not control_allowed:
+        return 403, {"error": "control-off"}
+    op = cmd.get("op")
+    if op in ("place", "airport", "weather"):
+        return 501, {"error": "unsupported"}
+    if op == "time":
+        z = cmd.get("zulu_sec")
+        if not isinstance(z, (int, float)) or not 0 <= z < 86400:
+            return 400, {"error": "bad-request"}
+        send_dref("sim/time/zulu_time_sec", z)
+        if isinstance(cmd.get("day"), int) and cmd["day"] >= 0:
+            send_dref("sim/time/local_date_days", cmd["day"])
+        return 200, {"ok": True}
+    if op == "fail":
+        item, on = cmd.get("item"), cmd.get("on")
+        if item not in FAILS or not isinstance(on, bool):
+            return 400, {"error": "bad-request"}
+        for ref in FAILS[item]:
+            send_dref(ref, FAIL_NOW if on else 0)
+        (failed.add if on else failed.discard)(item)
+        return 200, {"ok": True}
+    if op == "reset":
+        for item, refs in FAILS.items():
+            for ref in refs:
+                send_dref(ref, 0)
+        failed.clear()
+        return 200, {"ok": True}
+    return 400, {"error": "bad-request"}
+
+
 aircraft: dict = dict(LLBG)
 aircraft_lock = threading.Lock()
 sim_connected = False
@@ -240,7 +309,46 @@ def xplane_reader() -> None:
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _json(self, status: int, obj: dict) -> None:
+        body = json.dumps(obj).encode()
+        self.send_response(status)
+        self._cors()
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _cors(self) -> None:
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Private-Network", "true")
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self._cors()
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self) -> None:
+        if self.path.split("?")[0] != "/control":
+            self._json(404, {"error": "not-found"})
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            cmd = json.loads(self.rfile.read(min(n, 4096)) or b"{}")
+            if not isinstance(cmd, dict):
+                raise ValueError
+        except ValueError:
+            self._json(400, {"error": "bad-request"})
+            return
+        self._json(*control_command(cmd))
+
     def do_GET(self) -> None:
+        if self.path.split("?")[0] == "/control":
+            self._json(200, control_status())
+            return
         with aircraft_lock:
             # Strip the leading-underscore "private" fields (the raw
             # true-heading we use to compute the magnetic one).
@@ -271,6 +379,8 @@ def on_exit(sig, frame) -> None:
 
 
 def main() -> None:
+    global control_allowed
+    control_allowed = "--allow-control" in sys.argv[1:]
     signal.signal(signal.SIGINT, on_exit)
     ip = local_ip()
     threading.Thread(target=xplane_reader, daemon=True).start()
@@ -279,6 +389,7 @@ def main() -> None:
     print(f"  Listening on    : http://{ip}:{BRIDGE_PORT}")
     print(f"  X-Plane         : {XP_HOST}:{XP_PORT} (waiting for RPOS/RREF)")
     print(f"  RREF subscribed : {len(RREF_FIELDS)} datarefs")
+    print(f"  Control         : {'allowed (time, failures)' if control_allowed else 'off (--allow-control to allow)'}")
     print()
     try:
         HTTPServer(("0.0.0.0", BRIDGE_PORT), Handler).serve_forever()
