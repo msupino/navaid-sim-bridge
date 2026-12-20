@@ -131,7 +131,8 @@ For the typical "Mac + X-Plane on the same machine" setup, the C plugin is the b
 ```bash
 cd c/
 ./build.sh
-# → installs to ~/XPlane-Plugins-Available/navaid-sim-bridge/ if you use XLauncher,
+# → installs to ~/Library/Application Support/XPlaneLauncher/Plugins/navaid-sim-bridge/
+#   (or legacy ~/XPlane-Plugins-Available/) if you use XLauncher,
 #   otherwise into X-Plane 12/Resources/plugins/navaid-sim-bridge/
 ```
 

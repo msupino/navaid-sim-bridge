@@ -16,19 +16,26 @@ XPLANE="${XPLANE:-$HOME/X-Plane 12}"
 # manages plugins through XLauncher (symlink-based profile manager) or
 # installs straight into X-Plane:
 #
-#   1. XLauncher source dir   (~/XPlane-Plugins-Available/) — preferred when
-#      that directory exists, because XLauncher will then surface this
+#   1. XLauncher source dir — preferred when it exists, because XLauncher
+#      will then surface this
 #      plugin in its UI for per-profile enable/disable. Symlinking into
-#      X-Plane is then XLauncher's responsibility.
+#      X-Plane is then XLauncher's responsibility. Current XLauncher keeps
+#      plugins in ~/Library/Application Support/XPlaneLauncher/Plugins/;
+#      older setups used ~/XPlane-Plugins-Available/.
 #
 #   2. X-Plane plugins dir directly — fallback for users without
 #      XLauncher; the plugin is then always loaded by X-Plane on launch.
 #
 # Override either way with INSTALL_TO=...
+XLAUNCHER_DIR=""
+for d in "$HOME/Library/Application Support/XPlaneLauncher/Plugins" \
+         "$HOME/XPlane-Plugins-Available"; do
+    if [ -d "$d" ]; then XLAUNCHER_DIR="$d"; break; fi
+done
 if [ -n "${INSTALL_TO:-}" ]; then
     PLUGIN_DIR="$INSTALL_TO/navaid-sim-bridge"
-elif [ -d "$HOME/XPlane-Plugins-Available" ]; then
-    PLUGIN_DIR="$HOME/XPlane-Plugins-Available/navaid-sim-bridge"
+elif [ -n "$XLAUNCHER_DIR" ]; then
+    PLUGIN_DIR="$XLAUNCHER_DIR/navaid-sim-bridge"
     INSTALL_NOTE="(XLauncher source dir — tick it in XLauncher to activate)"
 else
     PLUGIN_DIR="$XPLANE/Resources/plugins/navaid-sim-bridge"
@@ -75,7 +82,7 @@ echo "Next:"
 echo "  1. Stop the Python navaid-sim-bridge if it's still running"
 echo "     (it would conflict on port 2020):"
 echo "       pkill -f navaid-sim-bridge.py"
-if [ -d "$HOME/XPlane-Plugins-Available" ] && [ -z "${INSTALL_TO:-}" ]; then
+if [ -n "$XLAUNCHER_DIR" ] && [ -z "${INSTALL_TO:-}" ]; then
     echo "  2. In XLauncher: select your profile, tick 'navaid-sim-bridge'"
     echo "     under the Plugins list, save."
     echo "  3. Launch X-Plane via XLauncher's Start button."
