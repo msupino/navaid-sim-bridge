@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build.sh - one-shot build + install of cvfr-bridge.xpl into X-Plane.
+# build.sh - one-shot build + install of navaid-sim-bridge.xpl into X-Plane.
 # Idempotent. Reads the XPLANE env var (defaults to ~/X-Plane 12).
 #
 # Usage:
@@ -26,12 +26,12 @@ XPLANE="${XPLANE:-$HOME/X-Plane 12}"
 #
 # Override either way with INSTALL_TO=...
 if [ -n "${INSTALL_TO:-}" ]; then
-    PLUGIN_DIR="$INSTALL_TO/cvfr-bridge"
+    PLUGIN_DIR="$INSTALL_TO/navaid-sim-bridge"
 elif [ -d "$HOME/XPlane-Plugins-Available" ]; then
-    PLUGIN_DIR="$HOME/XPlane-Plugins-Available/cvfr-bridge"
+    PLUGIN_DIR="$HOME/XPlane-Plugins-Available/navaid-sim-bridge"
     INSTALL_NOTE="(XLauncher source dir — tick it in XLauncher to activate)"
 else
-    PLUGIN_DIR="$XPLANE/Resources/plugins/cvfr-bridge"
+    PLUGIN_DIR="$XPLANE/Resources/plugins/navaid-sim-bridge"
     INSTALL_NOTE="(direct X-Plane install — loads automatically on next launch)"
 fi
 
@@ -55,23 +55,32 @@ cmake --build "$BUILD" -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)"
 # path.
 ARCH_DIR="$PLUGIN_DIR/mac_x64"   # X-Plane 12 universal-binary location on macOS
 mkdir -p "$ARCH_DIR"
-cp "$BUILD/cvfr-bridge.xpl" "$ARCH_DIR/cvfr-bridge.xpl"
+cp "$BUILD/navaid-sim-bridge.xpl" "$ARCH_DIR/navaid-sim-bridge.xpl"
+
+# The plugin used to be called cvfr-bridge. Left installed, it would fight this one for port 2020.
+OLD_DIR="$(dirname "$PLUGIN_DIR")/cvfr-bridge"
+if [ -d "$OLD_DIR" ]; then
+    echo
+    echo "WARNING: the old plugin is still installed at: $OLD_DIR"
+    echo "  It was renamed navaid-sim-bridge. Delete that folder (or untick it in XLauncher),"
+    echo "  or both plugins will try to listen on port 2020."
+fi
 
 echo
-echo "Installed: $ARCH_DIR/cvfr-bridge.xpl"
-ls -la "$ARCH_DIR/cvfr-bridge.xpl"
+echo "Installed: $ARCH_DIR/navaid-sim-bridge.xpl"
+ls -la "$ARCH_DIR/navaid-sim-bridge.xpl"
 echo "  ${INSTALL_NOTE:-}"
 echo
 echo "Next:"
-echo "  1. Stop the Python cvfrmap-bridge if it's still running"
+echo "  1. Stop the Python navaid-sim-bridge if it's still running"
 echo "     (it would conflict on port 2020):"
-echo "       pkill -f cvfrmap-bridge.py"
+echo "       pkill -f navaid-sim-bridge.py"
 if [ -d "$HOME/XPlane-Plugins-Available" ] && [ -z "${INSTALL_TO:-}" ]; then
-    echo "  2. In XLauncher: select your profile, tick 'cvfr-bridge'"
+    echo "  2. In XLauncher: select your profile, tick 'navaid-sim-bridge'"
     echo "     under the Plugins list, save."
     echo "  3. Launch X-Plane via XLauncher's Start button."
 else
     echo "  2. Launch X-Plane (no further setup needed)."
 fi
 echo "  4. Verify: curl http://localhost:2020/"
-echo "     (or check $XPLANE/Log.txt for 'cvfr-bridge: HTTP listening')"
+echo "     (or check $XPLANE/Log.txt for 'navaid-sim-bridge: HTTP listening')"
