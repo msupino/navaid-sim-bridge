@@ -38,7 +38,11 @@ static int wx_begun, wx_ended, wx_incremental, wx_set_n; static wx_info_t wx_las
 static void s_place(double a, double b, float c, float d, float e) { placed[0]=a; placed[1]=b; placed[2]=c; placed[3]=d; placed[4]=e; placed_n++; }
 static void s_apt(const char* a) { snprintf(apt, sizeof apt, "%s", a); }
 static void s_begin(void) { wx_begun++; }
-static void s_end(int inc, int now) { wx_ended++; wx_incremental = inc; (void)now; }
+static int wx_now; static void s_end(int inc, int now) { wx_ended++; wx_incremental = inc; wx_now = now; }
+/* Commands: only the weather regeneration exists here; each run is counted. */
+static int regen_n; static int regen_cmd;
+XPLMCommandRef XPLMFindCommand(const char* n) { return strcmp(n, "sim/operation/regen_weather") == 0 ? (XPLMCommandRef)&regen_cmd : NULL; }
+void XPLMCommandOnce(XPLMCommandRef c) { if (c == (XPLMCommandRef)&regen_cmd) regen_n++; }
 static void s_set(double la, double lo, double g, wx_info_t* w) { wx_set_n++; wx_last = *w; wx_ground = g; (void)la; (void)lo; }
 static int with_weather = 1;
 void* XPLMFindSymbol(const char* n) {
@@ -127,7 +131,9 @@ int main(int argc, char** argv) {
     EXPECT(http("POST", "/control", "{\"op\":\"weather\",\"wind_dir_true\":270,\"wind_kt\":20,\"gust_kt\":30,\"vis_m\":3000,"
                 "\"qnh_hpa\":1005,\"temp_c\":22,\"cloud_cover\":0.75,\"cloud_base_ft\":1500,\"cloud_top_ft\":4000}", out, sizeof out) == 200);
     control_loop_cb(0, 0, 0, NULL);
-    EXPECT(wx_begun == 1 && wx_set_n == 1 && wx_ended == 1 && wx_incremental == 0);
+    EXPECT(wx_begun == 1 && wx_set_n == 1 && wx_ended == 1 && wx_incremental == 0 && wx_now == 1);
+    /* the clouds redrawn now, not built up over minutes */
+    EXPECT(regen_n == 1);
     EXPECT(wx_last.structSize == (int)sizeof(wx_info_t));
     EXPECT(fabs(wx_ground - 100) < 0.01);                              /* elevation 1000 m - 900 m AGL */
     EXPECT(fabs(wx_last.pressure_sl - 100500) < 1 && wx_last.visibility == 3000 && wx_last.temperature_alt == 22);
@@ -154,6 +160,7 @@ int main(int argc, char** argv) {
     EXPECT(http("POST", "/control", "{\"op\":\"reset\"}", out, sizeof out) == 200);
     control_loop_cb(0, 0, 0, NULL);
     EXPECT(R("sim/operation/failures/rel_com1")->i == 0 && wx_ended == 2 && wx_set_n == 1);
+    EXPECT(regen_n == 2);
     http("GET", "/control", NULL, out, sizeof out);
     EXPECT(strstr(out, "\"failed\":[]") && strstr(out, "\"weather\":false"));
 
