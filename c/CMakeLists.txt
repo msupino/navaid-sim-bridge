@@ -55,7 +55,7 @@ if(APPLE)
 
     target_compile_definitions(navaid-sim-bridge PRIVATE APL=1 IBM=0 LIN=0
                                                     XPLM200 XPLM210
-                                                    XPLM300 XPLM301 XPLM400 XPLM410)
+                                                    XPLM300 XPLM301 XPLM400 XPLM410 XPLM420)
     target_compile_options(navaid-sim-bridge PRIVATE
         -fvisibility=hidden -Wall -Wextra)
 
@@ -70,7 +70,7 @@ if(APPLE)
 elseif(UNIX)
     target_compile_definitions(navaid-sim-bridge PRIVATE APL=0 IBM=0 LIN=1
                                                     XPLM200 XPLM210
-                                                    XPLM300 XPLM301 XPLM400 XPLM410)
+                                                    XPLM300 XPLM301 XPLM400 XPLM410 XPLM420)
     target_compile_options(navaid-sim-bridge PRIVATE
         -fvisibility=hidden -Wall -Wextra)
     target_link_libraries(navaid-sim-bridge PRIVATE pthread)
@@ -78,7 +78,7 @@ elseif(UNIX)
 elseif(WIN32)
     target_compile_definitions(navaid-sim-bridge PRIVATE APL=0 IBM=1 LIN=0
                                                     XPLM200 XPLM210
-                                                    XPLM300 XPLM301 XPLM400 XPLM410)
+                                                    XPLM300 XPLM301 XPLM400 XPLM410 XPLM420)
     target_link_libraries(navaid-sim-bridge PRIVATE
         "${SDK_XPLANE}/Libraries/Win/XPLM_64.lib"
         ws2_32)
