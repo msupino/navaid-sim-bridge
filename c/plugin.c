@@ -1,6 +1,6 @@
-/* cvfr-bridge.xpl - X-Plane plugin that serves aircraft pose as JSON
- * over HTTP on port CVFR_PORT (2020 by default). Drop-in compatible
- * with python/cvfrmap-bridge.py - both serve the same wire format
+/* navaid-sim-bridge.xpl - X-Plane plugin that serves aircraft pose as JSON
+ * over HTTP on port BRIDGE_PORT (2020 by default). Drop-in compatible
+ * with python/navaid-sim-bridge.py - both serve the same wire format
  * defined in the repo-root schema.json.
  *
  * Architecture:
@@ -14,7 +14,7 @@
  * The JSON wire format is defined in ../schema.json. CMake invokes
  * tools/gen_c_schema.py before compilation to generate schema.h with
  * the field names, format strings, and JSON template; the plugin's
- * format_json() is then a single snprintf using CVFR_JSON_TEMPLATE,
+ * format_json() is then a single snprintf using BRIDGE_JSON_TEMPLATE,
  * with no hand-maintained field-name string literals.
  *
  * No external HTTP library: the HTTP we accept is simple. GET / (any
@@ -23,8 +23,8 @@
  * Instructor control (README "Control API"): GET /control reports what
  * can be changed; POST /control changes it -- put the aircraft somewhere,
  * set the weather, the time, fail a system, reset. Off until the user
- * ticks Plugins > cvfr-bridge > "Allow NavAid to control the sim" (kept in
- * Output/preferences/cvfr-bridge.prf): anyone on the network can reach
+ * ticks Plugins > navaid-sim-bridge > "Allow NavAid to control the sim" (kept in
+ * Output/preferences/navaid-sim-bridge.prf): anyone on the network can reach
  * this port. X-Plane only lets a plugin place the aircraft or set the
  * weather from a flight loop, so the HTTP thread queues each command and
  * a before-flight-model loop applies it. The X-Plane 12.3 weather calls
@@ -42,7 +42,7 @@
 #if defined(__has_include)
 #  if __has_include(<XPLMWeather.h>)
 #    include <XPLMWeather.h>
-#    define CVFR_HAVE_WEATHER_H 1
+#    define BRIDGE_HAVE_WEATHER_H 1
 #  endif
 #endif
 
@@ -67,8 +67,8 @@
 #pragma GCC diagnostic ignored "-Wunused-parameter"
 
 /* All configurable constants come from the generated schema.h, which
- * is built from ../schema.json. CVFR_PORT is the HTTP bind port;
- * CVFR_FALLBACK_<NAME> are the LLBG fallback values used when the sim
+ * is built from ../schema.json. BRIDGE_PORT is the HTTP bind port;
+ * BRIDGE_FALLBACK_<NAME> are the LLBG fallback values used when the sim
  * isn't ready (lat == lon == 0). */
 
 /* ------- dataref handles, resolved in XPluginStart ------------------ */
@@ -140,10 +140,10 @@ static float flight_loop_cb(float inElapsedSinceLastCall,
     s.qnh        = XPLMGetDataf(dr_qnh);
     s.sim_ready  = !(s.latitude == 0.0 && s.longitude == 0.0);
     if (!s.sim_ready) {
-        s.latitude  = CVFR_FALLBACK_LATITUDE;
-        s.longitude = CVFR_FALLBACK_LONGITUDE;
-        s.altitude  = CVFR_FALLBACK_ALTITUDE;
-        s.heading   = CVFR_FALLBACK_HEADING;
+        s.latitude  = BRIDGE_FALLBACK_LATITUDE;
+        s.longitude = BRIDGE_FALLBACK_LONGITUDE;
+        s.altitude  = BRIDGE_FALLBACK_ALTITUDE;
+        s.heading   = BRIDGE_FALLBACK_HEADING;
     }
 
     pthread_mutex_lock(&snap_mu);
@@ -159,7 +159,7 @@ static float flight_loop_cb(float inElapsedSinceLastCall,
  * in use predates that header, the same layout is declared here -- the
  * fields and their order as the SDK documents them. structSize tells
  * X-Plane which version of the struct it was given. */
-#ifdef CVFR_HAVE_WEATHER_H
+#ifdef BRIDGE_HAVE_WEATHER_H
 typedef XPLMWeatherInfo_t wx_info_t;
 #else
 typedef struct { float alt_msl, speed, direction, gust_speed, shear, turbulence; } wx_wind_t;
@@ -363,7 +363,7 @@ static float control_loop_cb(float since, float sinceLoop, int counter, void* re
 }
 static XPLMFlightLoopID control_loop;
 
-/* The menu tick, kept across runs in Output/preferences/cvfr-bridge.prf. */
+/* The menu tick, kept across runs in Output/preferences/navaid-sim-bridge.prf. */
 static XPLMMenuID ctl_menu;
 static void prefs_path(char* out, size_t cap)
 {
@@ -371,7 +371,7 @@ static void prefs_path(char* out, size_t cap)
     XPLMGetPrefsPath(p);
     char* slash = strrchr(p, '/');
     if (slash) slash[1] = '\0'; else p[0] = '\0';
-    snprintf(out, cap, "%scvfr-bridge.prf", p);
+    snprintf(out, cap, "%snavaid-sim-bridge.prf", p);
 }
 static void allow_save(bool on)
 {
@@ -552,8 +552,8 @@ static void control_start(void)
 
     ctl.allow = allow_load();
     XPLMMenuID plugins = XPLMFindPluginsMenu();
-    int idx = XPLMAppendMenuItem(plugins, "cvfr-bridge", NULL, 0);
-    ctl_menu = XPLMCreateMenu("cvfr-bridge", plugins, idx, menu_cb, NULL);
+    int idx = XPLMAppendMenuItem(plugins, "navaid-sim-bridge", NULL, 0);
+    ctl_menu = XPLMCreateMenu("navaid-sim-bridge", plugins, idx, menu_cb, NULL);
     XPLMAppendMenuItem(ctl_menu, "Allow NavAid to control the sim", NULL, 0);
     XPLMCheckMenuItem(ctl_menu, 0, ctl.allow ? xplm_Menu_Checked : xplm_Menu_Unchecked);
 
@@ -562,8 +562,8 @@ static void control_start(void)
     XPLMScheduleFlightLoop(control_loop, -1.0f, 1);
 
     char msg[256];
-    snprintf(msg, sizeof msg, "cvfr-bridge: control %s (place %s, weather %s)\n",
-             ctl.allow ? "allowed" : "off -- Plugins > cvfr-bridge to allow",
+    snprintf(msg, sizeof msg, "navaid-sim-bridge: control %s (place %s, weather %s)\n",
+             ctl.allow ? "allowed" : "off -- Plugins > navaid-sim-bridge to allow",
              fn_place_loc ? "yes" : "no", (fn_wx_begin && fn_wx_end && fn_wx_set) ? "yes" : "no");
     XPLMDebugString(msg);
 }
@@ -579,7 +579,7 @@ static void control_stop(void)
 /* Format the current snapshot into a JSON body. Returns bytes written
  * (always < cap; truncated to cap-1 if it would overflow).
  *
- * The format string CVFR_JSON_TEMPLATE comes from the generated
+ * The format string BRIDGE_JSON_TEMPLATE comes from the generated
  * schema.h; argument order MUST match the field order in
  * ../schema.json's "fields" array. If you reorder fields there, the
  * gen step regenerates the template, but you also have to reorder
@@ -593,7 +593,7 @@ static int format_json(char* buf, size_t cap)
     s = snap;
     pthread_mutex_unlock(&snap_mu);
 
-    return snprintf(buf, cap, CVFR_JSON_TEMPLATE,
+    return snprintf(buf, cap, BRIDGE_JSON_TEMPLATE,
         s.latitude,    /* latitude   */
         s.longitude,   /* longitude  */
         s.altitude,    /* altitude   */
@@ -732,7 +732,7 @@ static int http_start(void)
 {
     listen_fd = socket(AF_INET, SOCK_STREAM, 0);
     if (listen_fd < 0) {
-        XPLMDebugString("cvfr-bridge: socket() failed\n");
+        XPLMDebugString("navaid-sim-bridge: socket() failed\n");
         return -1;
     }
 
@@ -742,14 +742,14 @@ static int http_start(void)
     struct sockaddr_in addr = {0};
     addr.sin_family      = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_ANY);   /* 0.0.0.0 - reachable from LAN (iPad) */
-    addr.sin_port        = htons(CVFR_PORT);
+    addr.sin_port        = htons(BRIDGE_PORT);
 
     if (bind(listen_fd, (struct sockaddr*)&addr, sizeof addr) < 0) {
         char msg[128];
         snprintf(msg, sizeof msg,
-            "cvfr-bridge: bind(0.0.0.0:%d) failed: %s "
-            "(is cvfrmap-bridge.py still running?)\n",
-            CVFR_PORT, strerror(errno));
+            "navaid-sim-bridge: bind(0.0.0.0:%d) failed: %s "
+            "(is navaid-sim-bridge.py, or an old cvfr-bridge plugin, still running?)\n",
+            BRIDGE_PORT, strerror(errno));
         XPLMDebugString(msg);
         close(listen_fd);
         listen_fd = -1;
@@ -757,14 +757,14 @@ static int http_start(void)
     }
 
     if (listen(listen_fd, 8) < 0) {
-        XPLMDebugString("cvfr-bridge: listen() failed\n");
+        XPLMDebugString("navaid-sim-bridge: listen() failed\n");
         close(listen_fd);
         listen_fd = -1;
         return -1;
     }
 
     if (pthread_create(&http_thread, NULL, http_thread_main, NULL) != 0) {
-        XPLMDebugString("cvfr-bridge: pthread_create failed\n");
+        XPLMDebugString("navaid-sim-bridge: pthread_create failed\n");
         close(listen_fd);
         listen_fd = -1;
         return -1;
@@ -773,8 +773,8 @@ static int http_start(void)
 
     char ok[128];
     snprintf(ok, sizeof ok,
-        "cvfr-bridge: HTTP listening on http://0.0.0.0:%d/ (schema v%s)\n",
-        CVFR_PORT, CVFR_SCHEMA_VERSION);
+        "navaid-sim-bridge: HTTP listening on http://0.0.0.0:%d/ (schema v%s)\n",
+        BRIDGE_PORT, BRIDGE_SCHEMA_VERSION);
     XPLMDebugString(ok);
     return 0;
 }
@@ -798,14 +798,14 @@ static void http_stop(void)
 
 PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc)
 {
-    strcpy(outName, "cvfr-bridge");
-    strcpy(outSig,  "cvfr.bridge.json");
+    strcpy(outName, "navaid-sim-bridge");
+    strcpy(outSig,  "navaid.sim.bridge");
     /* POSIX paths from XPLMGetPrefsPath on macOS too (the prefs file). */
     XPLMEnableFeature("XPLM_USE_NATIVE_PATHS", 1);
     snprintf(outDesc, 256,
         "Serves aircraft pose as JSON on http://localhost:%d/ (schema v%s) "
         "for the cvfr-map iPad/web app",
-        CVFR_PORT, CVFR_SCHEMA_VERSION);
+        BRIDGE_PORT, BRIDGE_SCHEMA_VERSION);
 
     dr_lat       = XPLMFindDataRef("sim/flightmodel/position/latitude");
     dr_lon       = XPLMFindDataRef("sim/flightmodel/position/longitude");
@@ -827,7 +827,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc)
     if (!(dr_lat && dr_lon && dr_elev_m && dr_mag_psi && dr_mag_var &&
           dr_theta && dr_phi && dr_ias && dr_vsi && dr_wind_kt &&
           dr_wind_dir && dr_qnh)) {
-        XPLMDebugString("cvfr-bridge: required dataref missing; not loading\n");
+        XPLMDebugString("navaid-sim-bridge: required dataref missing; not loading\n");
         return 0;
     }
 
@@ -839,7 +839,7 @@ PLUGIN_API int XPluginStart(char* outName, char* outSig, char* outDesc)
 
     XPLMRegisterFlightLoopCallback(flight_loop_cb, -1.0f, NULL);
     control_start();
-    XPLMDebugString("cvfr-bridge: started\n");
+    XPLMDebugString("navaid-sim-bridge: started\n");
     return 1;
 }
 
@@ -848,7 +848,7 @@ PLUGIN_API void XPluginStop(void)
     XPLMUnregisterFlightLoopCallback(flight_loop_cb, NULL);
     http_stop();
     control_stop();
-    XPLMDebugString("cvfr-bridge: stopped\n");
+    XPLMDebugString("navaid-sim-bridge: stopped\n");
 }
 
 PLUGIN_API int  XPluginEnable(void)         { return 1; }

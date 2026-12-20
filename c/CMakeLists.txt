@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(cvfr-bridge LANGUAGES C)
+project(navaid-sim-bridge LANGUAGES C)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -34,18 +34,18 @@ add_custom_command(
             --schema "${SCHEMA_JSON}"
             --output "${SCHEMA_H}"
     DEPENDS "${SCHEMA_JSON}" "${SCHEMA_GEN_PY}"
-    COMMENT "Generating cvfr-bridge schema.h from schema.json"
+    COMMENT "Generating navaid-sim-bridge schema.h from schema.json"
     VERBATIM)
 
 # Plugin output filename: must end in .xpl so X-Plane finds it.
-add_library(cvfr-bridge MODULE plugin.c "${SCHEMA_H}")
-target_include_directories(cvfr-bridge PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-set_target_properties(cvfr-bridge PROPERTIES
-    OUTPUT_NAME "cvfr-bridge"
+add_library(navaid-sim-bridge MODULE plugin.c "${SCHEMA_H}")
+target_include_directories(navaid-sim-bridge PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+set_target_properties(navaid-sim-bridge PROPERTIES
+    OUTPUT_NAME "navaid-sim-bridge"
     PREFIX ""
     SUFFIX ".xpl")
 
-target_include_directories(cvfr-bridge SYSTEM PRIVATE
+target_include_directories(navaid-sim-bridge SYSTEM PRIVATE
     "${SDK_XPLANE}/CHeaders/XPLM")
 
 if(APPLE)
@@ -53,33 +53,33 @@ if(APPLE)
     # Macs. X-Plane 12 is universal too.
     set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "" FORCE)
 
-    target_compile_definitions(cvfr-bridge PRIVATE APL=1 IBM=0 LIN=0
+    target_compile_definitions(navaid-sim-bridge PRIVATE APL=1 IBM=0 LIN=0
                                                     XPLM200 XPLM210
                                                     XPLM300 XPLM301 XPLM400 XPLM410)
-    target_compile_options(cvfr-bridge PRIVATE
+    target_compile_options(navaid-sim-bridge PRIVATE
         -fvisibility=hidden -Wall -Wextra)
 
     # Link against XPLM.framework from the SDK. -undefined dynamic_lookup
     # mirrors what macdeployqt-style flat-namespace plugins use; XPLM
     # symbols are resolved at load time by X-Plane.
-    target_link_options(cvfr-bridge PRIVATE
+    target_link_options(navaid-sim-bridge PRIVATE
         "-F${SDK_XPLANE}/Libraries/Mac"
         "-framework" "XPLM"
         "-undefined" "dynamic_lookup")
 
 elseif(UNIX)
-    target_compile_definitions(cvfr-bridge PRIVATE APL=0 IBM=0 LIN=1
+    target_compile_definitions(navaid-sim-bridge PRIVATE APL=0 IBM=0 LIN=1
                                                     XPLM200 XPLM210
                                                     XPLM300 XPLM301 XPLM400 XPLM410)
-    target_compile_options(cvfr-bridge PRIVATE
+    target_compile_options(navaid-sim-bridge PRIVATE
         -fvisibility=hidden -Wall -Wextra)
-    target_link_libraries(cvfr-bridge PRIVATE pthread)
+    target_link_libraries(navaid-sim-bridge PRIVATE pthread)
 
 elseif(WIN32)
-    target_compile_definitions(cvfr-bridge PRIVATE APL=0 IBM=1 LIN=0
+    target_compile_definitions(navaid-sim-bridge PRIVATE APL=0 IBM=1 LIN=0
                                                     XPLM200 XPLM210
                                                     XPLM300 XPLM301 XPLM400 XPLM410)
-    target_link_libraries(cvfr-bridge PRIVATE
+    target_link_libraries(navaid-sim-bridge PRIVATE
         "${SDK_XPLANE}/Libraries/Win/XPLM_64.lib"
         ws2_32)
 endif()

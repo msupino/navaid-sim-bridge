@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-cvfr-bridge / fake (dev simulator).
+navaid-sim-bridge / fake (dev simulator).
 
-A schema-driven dev backend that serves the cvfr-bridge JSON shape on
+A schema-driven dev backend that serves the navaid-sim-bridge JSON shape on
 the same port as the real backends, using a synthetic in-flight
 aircraft. Use it to develop, tweak, and demo the cvfr-map web UI when
 X-Plane (and the real Python/C bridges) aren't available -- or to feed
 NavAid's own "Connect to simulator" (it polls this exact port/shape
 too), for testing in-flight features without a real flight or X-Plane.
 
-Like python/cvfrmap-bridge.py, this script reads ../schema.json at
+Like python/navaid-sim-bridge.py, this script reads ../schema.json at
 startup as the single source of truth: port, endpoint, field order,
 and per-field fallback values all come from there. Adding a field to
 schema.json automatically adds it to the fake's output (with its
@@ -630,7 +630,7 @@ def banner(schema: dict, host: str, port: int, route: "Route | None",
            wind_speed: "float | None" = None, speed_factor: float = 1.0) -> None:
     version = schema.get("version", "0.0.0")
     by_name = {f["name"]: f for f in schema["fields"]}
-    print("cvfr-bridge / fake (dev simulator)")
+    print("navaid-sim-bridge / fake (dev simulator)")
     print(f"  schema  : schema.json v{version}")
     print(f"  serving : http://{host}:{port}/")
     if wind_dir is not None or wind_speed is not None:
@@ -668,7 +668,7 @@ def banner(schema: dict, host: str, port: int, route: "Route | None",
     print("Ctrl-C to stop.")
 
 
-# Bundled default: NavAid's own LLHZ -> LLHA route export, so `python3 cvfrmap-fake.py`
+# Bundled default: NavAid's own LLHZ -> LLHA route export, so `python3 navaid-sim-fake.py`
 # with no arguments flies a real planned route out of the box instead of an arbitrary
 # orbit. Use --figure-eight for the old synthetic pattern, or --route for a different one.
 DEFAULT_ROUTE = Path(__file__).resolve().parent / "routes" / "LLHZ-to-LLHA.json"
@@ -676,7 +676,7 @@ DEFAULT_ROUTE = Path(__file__).resolve().parent / "routes" / "LLHZ-to-LLHA.json"
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
-        description="Schema-driven fake cvfr-bridge for cvfr-map web-UI dev.",
+        description="Schema-driven fake navaid-sim-bridge for cvfr-map web-UI dev.",
     )
     p.add_argument("--schema", type=Path, default=DEFAULT_SCHEMA,
                    help=f"Path to schema.json (default: {DEFAULT_SCHEMA})")

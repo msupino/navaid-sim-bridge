@@ -70,7 +70,7 @@ void XPLMDestroyMenu(XPLMMenuID m) {}
 /* Commands go over real HTTP to the plugin's own server thread. */
 static int http(const char* method, const char* path, const char* body, char* out, size_t cap) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in a = {0}; a.sin_family = AF_INET; a.sin_port = htons(CVFR_PORT); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    struct sockaddr_in a = {0}; a.sin_family = AF_INET; a.sin_port = htons(BRIDGE_PORT); a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     assert(connect(fd, (struct sockaddr*)&a, sizeof a) == 0);
     char req[2048];
     int n = snprintf(req, sizeof req, "%s %s HTTP/1.1\r\nHost: x\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\n\r\n%s",
@@ -108,7 +108,7 @@ int main(int argc, char** argv) {
 
     menu_handler(NULL, NULL);                     /* tick "Allow NavAid to control the sim" */
     EXPECT(checked == xplm_Menu_Checked);
-    char pf[300]; snprintf(pf, sizeof pf, "%s/cvfr-bridge.prf", prefs_dir);
+    char pf[300]; snprintf(pf, sizeof pf, "%s/navaid-sim-bridge.prf", prefs_dir);
     FILE* f = fopen(pf, "r"); EXPECT(f); int v = -1; EXPECT(fscanf(f, "allow_control %d", &v) == 1 && v == 1); fclose(f);
 
     /* place: queued by the HTTP thread, applied in the before-flight-model loop, in SI units */

@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-cvfr-bridge / Python flavor.
+navaid-sim-bridge / Python flavor.
 
 Polls X-Plane via UDP (RPOS for position + heading/pitch/roll, RREF for
 ground-truth extras like indicated airspeed, magnetic variation, wind,
 QNH) and serves the merged snapshot as JSON on http://localhost:2020/.
 
-Drop-in compatible with the C plugin (cvfr-bridge.xpl) - same JSON
+Drop-in compatible with the C plugin (navaid-sim-bridge.xpl) - same JSON
 schema, same port, same CORS behaviour. The C plugin is preferred when
 you have X-Plane and can install plugins; this Python script is the
 fallback when you can't, want zero build steps, or are talking to a
@@ -35,7 +35,7 @@ RPOS_HZ = 5     # X-Plane RPOS broadcast rate
 RREF_HZ = 5     # X-Plane RREF broadcast rate per dataref
 
 # ---------------------------------------------------------------------
-# Schema-driven setup. Both cvfr-bridge backends (this script and the
+# Schema-driven setup. Both navaid-sim-bridge backends (this script and the
 # C plugin under c/) consume ../schema.json as the single source of
 # truth for the JSON wire format. Everything below derives from it:
 # the LLBG fallback dict, the RREF subscriptions, and (via field-order
@@ -384,7 +384,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, on_exit)
     ip = local_ip()
     threading.Thread(target=xplane_reader, daemon=True).start()
-    print(f"cvfr-bridge / Python flavor (schema v{SCHEMA_VERSION})")
+    print(f"navaid-sim-bridge / Python flavor (schema v{SCHEMA_VERSION})")
     print(f"  iPad/browser IP : {ip}")
     print(f"  Listening on    : http://{ip}:{BRIDGE_PORT}")
     print(f"  X-Plane         : {XP_HOST}:{XP_PORT} (waiting for RPOS/RREF)")
@@ -397,7 +397,7 @@ def main() -> None:
         if e.errno == 48:
             print(
                 f"  Port {BRIDGE_PORT} already in use - is the C plugin "
-                f"(cvfr-bridge.xpl) loaded by X-Plane?\n"
+                f"(navaid-sim-bridge.xpl) loaded by X-Plane?\n"
                 f"  Stop one of them; you only need ONE backend serving the JSON.",
                 file=sys.stderr,
             )
