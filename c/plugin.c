@@ -266,6 +266,18 @@ static bool is_failed(int i)
                                                     : XPLMGetDataf(r) == (float)FAIL_NOW;
 }
 
+/* XPLMEndWeatherUpdate(..., now) applies wind, visibility and pressure at
+ * once, but X-Plane builds clouds up over minutes. Regenerating the weather
+ * redraws them from the current reports straight away. Absent in an
+ * X-Plane without the command: the clouds then just take their time. */
+static void redraw_clouds(void)
+{
+    static XPLMCommandRef regen;
+    static bool looked;
+    if (!looked) { regen = XPLMFindCommand("sim/operation/regen_weather"); looked = true; }
+    if (regen) XPLMCommandOnce(regen);
+}
+
 static void apply_weather(const cmd_t* c)
 {
     double lat = XPLMGetDatad(dr_lat), lon = XPLMGetDatad(dr_lon);
@@ -302,6 +314,7 @@ static void apply_weather(const cmd_t* c)
     fn_wx_begin();
     fn_wx_set(lat, lon, ground_m, &w);
     fn_wx_end(0 /* replace our earlier report */, 1 /* now */);
+    redraw_clouds();
 }
 
 static void clear_weather(void)
@@ -310,6 +323,7 @@ static void clear_weather(void)
      * plugin made: X-Plane's own weather is back. */
     fn_wx_begin();
     fn_wx_end(0, 1);
+    redraw_clouds();
 }
 
 static void apply(const cmd_t* c)

@@ -88,7 +88,7 @@ bridge answers `OPTIONS` with CORS and `Access-Control-Allow-Private-Network: tr
 | --- | --- | --- |
 | `place` | `lat`, `lon`, `alt_ft`, `hdg_true`, `kt` | Puts the aircraft there, flying (`XPLMPlaceUserAtLocation`) |
 | `airport` | `icao` | On the runway at that airport (`XPLMPlaceUserAtAirport`) |
-| `weather` | `wind_dir_true`, `wind_kt`, `gust_kt`, `vis_m`, `qnh_hpa`, `temp_c`, `cloud_cover` (0–1), `cloud_base_ft`, `cloud_top_ft`, `radius_nm` | Sets the weather around the aircraft (X-Plane 12.3+ weather API) |
+| `weather` | `wind_dir_true`, `wind_kt`, `gust_kt`, `vis_m`, `qnh_hpa`, `temp_c`, `cloud_cover` (0–1), `cloud_base_ft`, `cloud_top_ft`, `radius_nm` | Sets the weather around the aircraft (X-Plane 12.3+ weather API), at once; the plugin then runs `sim/operation/regen_weather` so the clouds are redrawn instead of building up over minutes |
 | `time` | `zulu_sec`, optional `day` | Sets the time of day |
 | `fail` | `item`, `on` | Fails (`on: true`) or restores one of `caps.fail` |
 | `reset` | — | Restores every failure and takes the bridge's weather away |
