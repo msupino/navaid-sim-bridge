@@ -1,4 +1,4 @@
-# cvfr-bridge / Python flavor
+# navaid-sim-bridge / Python flavor
 
 External Python script that polls X-Plane via UDP and serves the same JSON as the C plugin on `http://localhost:2020/`. Use this when you can't (or don't want to) install the [C plugin](../c/), or when X-Plane is running on a different machine from the bridge.
 
@@ -14,8 +14,8 @@ For the typical "Mac + local X-Plane" setup, the [C plugin](../c/) is the better
 ## Run
 
 ```bash
-$ python3 cvfrmap-bridge.py
-cvfr-bridge / Python flavor
+$ python3 navaid-sim-bridge.py
+navaid-sim-bridge / Python flavor
   iPad/browser IP : 192.168.1.42
   Listening on    : http://192.168.1.42:2020
   X-Plane         : 127.0.0.1:49000 (waiting for RPOS/RREF)
@@ -35,7 +35,7 @@ The script uses only the standard library (`socket`, `struct`, `http.server`, `t
 
 ## Configuring for a remote X-Plane
 
-Edit the constants at the top of `cvfrmap-bridge.py`:
+Edit the constants at the top of `navaid-sim-bridge.py`:
 
 ```python
 XP_HOST = "192.168.1.100"   # X-Plane's IP (default: 127.0.0.1)
@@ -94,7 +94,7 @@ Subscribed datarefs:
 - **Re-subscribe every 10 s**: cheap insurance against X-Plane having forgotten the subscriptions across a sim restart.
 - **Single-instance check**: catches `EADDRINUSE` on port 2020 and tells you the C plugin is probably already serving (you only need one backend running).
 
-## Bugs fixed vs the original `cvfrmap-bridge.py`
+## Bugs fixed vs the original `navaid-sim-bridge.py`
 
 The pre-rewrite version had two real bugs:
 
@@ -109,23 +109,23 @@ These bugs were masked by the iPad app's loose tolerance for jittery position fi
 If you want the Python bridge to start automatically (instead of running it manually each session), wrap it in a `launchd` plist or just have it auto-start in your shell profile. Example launchd:
 
 ```xml
-<!-- ~/Library/LaunchAgents/cvfr-bridge.plist -->
+<!-- ~/Library/LaunchAgents/navaid-sim-bridge.plist -->
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>Label</key>            <string>cvfr-bridge</string>
+  <key>Label</key>            <string>navaid-sim-bridge</string>
   <key>ProgramArguments</key> <array>
     <string>/usr/bin/python3</string>
-    <string>/Users/you/cvfr-bridge/python/cvfrmap-bridge.py</string>
+    <string>/Users/you/navaid-sim-bridge/python/navaid-sim-bridge.py</string>
   </array>
   <key>RunAtLoad</key>        <true/>
   <key>KeepAlive</key>        <true/>
-  <key>StandardOutPath</key>  <string>/tmp/cvfr-bridge.log</string>
-  <key>StandardErrorPath</key><string>/tmp/cvfr-bridge.err</string>
+  <key>StandardOutPath</key>  <string>/tmp/navaid-sim-bridge.log</string>
+  <key>StandardErrorPath</key><string>/tmp/navaid-sim-bridge.err</string>
 </dict></plist>
 ```
 
-Then: `launchctl load ~/Library/LaunchAgents/cvfr-bridge.plist`.
+Then: `launchctl load ~/Library/LaunchAgents/navaid-sim-bridge.plist`.
 
 For most users it's simpler to just run it manually when needed, or via XLauncher's "scripts" feature if you use [XLauncher](https://github.com/...) to manage X-Plane sessions.

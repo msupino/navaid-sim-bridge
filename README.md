@@ -1,6 +1,11 @@
-# cvfr-bridge
+# navaid-sim-bridge
 
-Aircraft pose → JSON over HTTP. Two interchangeable backends for **X-Plane 12** that expose the same `GET http://<host>:2020/` endpoint, designed to feed the [cvfr-map](https://msupino.github.io/cvfr-map/) iPad/web moving-map app (or anything else that wants live aircraft state on a LAN).
+Aircraft pose → JSON over HTTP. Two interchangeable backends for **X-Plane 12** that expose the same `GET http://<host>:2020/` endpoint, designed to feed [NavAid](https://navaid.supino.org/) and the [cvfr-map](https://msupino.github.io/cvfr-map/) iPad/web moving-map app (or anything else that wants live aircraft state on a LAN). It can also take changes from NavAid's instructor station (see [Control API](#control-api-instructor-station)).
+
+> **Formerly `cvfr-bridge`.** The plugin is now `navaid-sim-bridge.xpl`, the Python bridge
+> `navaid-sim-bridge.py` and the fake `navaid-sim-fake.py`; the wire format and port are unchanged.
+> Upgrading the plugin: delete the old `Resources/plugins/cvfr-bridge/` folder (or untick it in
+> XLauncher), or both plugins will try to listen on port 2020.
 
 ```bash
 $ curl http://localhost:2020/
@@ -13,11 +18,11 @@ $ curl http://localhost:2020/
 
 | | [`c/`](c) — X-Plane plugin | [`python/`](python) — UDP bridge |
 |---|---|---|
-| What it is | `cvfr-bridge.xpl` loaded inside X-Plane | `cvfrmap-bridge.py` external Python script |
+| What it is | `navaid-sim-bridge.xpl` loaded inside X-Plane | `navaid-sim-bridge.py` external Python script |
 | Update rate | 10 Hz (flight-loop) | 5 Hz (UDP RPOS+RREF poll) |
 | Latency to client | ~50 ms | ~250 ms |
 | Process model | Lives inside X-Plane, no separate program | Separate `python3` process |
-| Setup | Build once, drop into `Resources/plugins/` | Just `python3 cvfrmap-bridge.py` |
+| Setup | Build once, drop into `Resources/plugins/` | Just `python3 navaid-sim-bridge.py` |
 | Auto start/stop | Yes, with X-Plane | Manual or via launcher script |
 | Portability | macOS arm64+x86_64 / Linux / Windows (build per-platform) | Anywhere with Python 3.10+ |
 | Code size | ~310 LOC C | ~250 LOC Python |
@@ -44,9 +49,64 @@ $ curl http://localhost:2020/
 | `wind_speed` | kt | surface wind speed |
 | `qnh` | inHg | altimeter setting |
 | `sim_ready` | bool | `false` when sim hasn't placed the aircraft yet (`lat==lon==0`) |
-| `speed_factor` | multiplier | how much faster than real time the reporting clock is running (`1` = real time). Always `1` from a real backend — only `tools/cvfrmap-fake.py --speed-factor` reports anything else. A client timing something against wall-clock time (not a fresh fix every poll) needs this to scale that timing to match. |
+| `speed_factor` | multiplier | how much faster than real time the reporting clock is running (`1` = real time). Always `1` from a real backend — only `tools/navaid-sim-fake.py --speed-factor` reports anything else. A client timing something against wall-clock time (not a fresh fix every poll) needs this to scale that timing to match. |
 
 When `sim_ready: false`, position falls back to LLBG (Ben Gurion) so the iPad map shows something sensible at startup.
+
+## Control API (instructor station)
+
+Besides reading the pose, a client can change the simulator: put the aircraft somewhere, set the
+weather or the time, fail a system, or clear it all. NavAid's instructor station uses this.
+
+**It is off until you allow it**, because anyone on the network can reach the port:
+
+- C plugin: tick **Plugins > navaid-sim-bridge > Allow NavAid to control the sim** in X-Plane. The tick
+  is kept across runs (`Output/preferences/navaid-sim-bridge.prf`).
+- Python bridge: start it with `--allow-control`.
+- Fake: allowed by default; `--deny-control` to test the refusal.
+
+### `GET /control`
+
+What this bridge can change and what is changed now:
+
+```json
+{"control": true, "api": 1, "backend": "plugin",
+ "caps": {"place": true, "airport": true, "weather": true, "time": true,
+          "fail": ["engine", "vacuum", "pitot", "static", "gps", "radios", "electrical"]},
+ "failed": ["vacuum"], "weather": true, "zulu_sec": 43200}
+```
+
+A bridge from before this API answers `/control` with the pose (no `control` key), so a client
+can tell the user to update.
+
+### `POST /control`
+
+One JSON command per request (`Content-Type: text/plain` keeps browsers from preflighting; the
+bridge answers `OPTIONS` with CORS and `Access-Control-Allow-Private-Network: true` anyway):
+
+| `op` | Fields | What it does |
+| --- | --- | --- |
+| `place` | `lat`, `lon`, `alt_ft`, `hdg_true`, `kt` | Puts the aircraft there, flying (`XPLMPlaceUserAtLocation`) |
+| `airport` | `icao` | On the runway at that airport (`XPLMPlaceUserAtAirport`) |
+| `weather` | `wind_dir_true`, `wind_kt`, `gust_kt`, `vis_m`, `qnh_hpa`, `temp_c`, `cloud_cover` (0–1), `cloud_base_ft`, `cloud_top_ft`, `radius_nm` | Sets the weather around the aircraft (X-Plane 12.3+ weather API) |
+| `time` | `zulu_sec`, optional `day` | Sets the time of day |
+| `fail` | `item`, `on` | Fails (`on: true`) or restores one of `caps.fail` |
+| `reset` | — | Restores every failure and takes the bridge's weather away |
+
+Answers: `200 {"ok":true}`; `400` bad request; `403` control is off; `404` unknown path;
+`501` this backend can't (`{"error":"unsupported"}`); `503` busy.
+
+What each backend can do:
+
+| | C plugin | Python bridge | Fake |
+| --- | --- | --- | --- |
+| place / airport | yes | no | place (flies on from the point) |
+| weather | X-Plane 12.3+ | no | wind and QNH in the pose |
+| time | yes | yes (UDP `DREF`) | yes |
+| fail | the items X-Plane has (checked at load) | yes (UDP `DREF`) | yes |
+
+The C plugin's control code is tested without the SDK: `c/test/run.sh` builds `plugin.c`
+against stub headers and a stand-in X-Plane and checks every command over real HTTP.
 
 ## Which backend should you use?
 
@@ -57,7 +117,7 @@ Are you running X-Plane locally on the same machine as the bridge?
 ├── YES  → use c/ (the plugin) - lower latency, auto-start/stop, no separate process
 │
 └── NO   → use python/ (the script) - works over the network, no install on the X-Plane host
-                                       Set XP_HOST in cvfrmap-bridge.py to the sim's IP.
+                                       Set XP_HOST in navaid-sim-bridge.py to the sim's IP.
 ```
 
 For the typical "Mac + X-Plane on the same machine" setup, the C plugin is the better default. The Python bridge stays useful for:
@@ -71,8 +131,8 @@ For the typical "Mac + X-Plane on the same machine" setup, the C plugin is the b
 ```bash
 cd c/
 ./build.sh
-# → installs to ~/XPlane-Plugins-Available/cvfr-bridge/ if you use XLauncher,
-#   otherwise into X-Plane 12/Resources/plugins/cvfr-bridge/
+# → installs to ~/XPlane-Plugins-Available/navaid-sim-bridge/ if you use XLauncher,
+#   otherwise into X-Plane 12/Resources/plugins/navaid-sim-bridge/
 ```
 
 Launch X-Plane. The plugin auto-starts on port 2020. See [`c/README.md`](c/README.md) for build details, datarefs, and architecture.
@@ -81,8 +141,8 @@ Launch X-Plane. The plugin auto-starts on port 2020. See [`c/README.md`](c/READM
 
 ```bash
 cd python/
-python3 cvfrmap-bridge.py
-# → CVFR Map Bridge
+python3 navaid-sim-bridge.py
+# → NavAid sim bridge
 # →   iPad/browser IP : 192.168.1.42
 # →   Listening on    : http://192.168.1.42:2020
 # →   X-Plane         : 127.0.0.1:49000 (waiting for RPOS/RREF)
@@ -92,13 +152,13 @@ In X-Plane: `Settings → Network → Receive External Datarefs` must be enabled
 
 ## Develop the web UI without X-Plane
 
-[`tools/cvfrmap-fake.py`](tools/cvfrmap-fake.py) is a dev-only "third backend" that serves the same JSON shape on the same port (`2020`) as the real backends, but with no X-Plane and no UDP. Use it to develop the [cvfr-map](https://msupino.github.io/cvfr-map/) web UI, tweak gauges, demo the page, or feed NavAid's own "Connect to simulator" (it polls this exact port/shape too) for testing in-flight features without a real flight. It reads `schema.json` for the port, field order, and fallbacks, so new schema fields appear in its output automatically.
+[`tools/navaid-sim-fake.py`](tools/navaid-sim-fake.py) is a dev-only "third backend" that serves the same JSON shape on the same port (`2020`) as the real backends, but with no X-Plane and no UDP. Use it to develop the [cvfr-map](https://msupino.github.io/cvfr-map/) web UI, tweak gauges, demo the page, or feed NavAid's own "Connect to simulator" (it polls this exact port/shape too) for testing in-flight features without a real flight. It reads `schema.json` for the port, field order, and fallbacks, so new schema fields appear in its output automatically.
 
 By default it flies a real planned route — [`tools/routes/LLHZ-to-LLHA.json`](tools/routes/LLHZ-to-LLHA.json), a NavAid route export — straight legs at each leg's own planned altitude and speed, looping back to the start once it reaches the end:
 
 ```bash
-python3 tools/cvfrmap-fake.py
-# → cvfr-bridge / fake (dev simulator)
+python3 tools/navaid-sim-fake.py
+# → navaid-sim-bridge / fake (dev simulator)
 # →   serving : http://0.0.0.0:2020/
 # →   route   : tools/routes/LLHZ-to-LLHA.json (LLHZ -> BAZRA -> DEROR -> ... -> LLHA)
 # →   flight  : 46.2 nm, 31 min/lap, loops indefinitely -- per-leg altitude/speed from the route
@@ -120,7 +180,7 @@ Both backends consume **[`schema.json`](schema.json)** at the repo root as the s
 
 ```
 schema.json (canonical, hand-edited)
-├──► python/cvfrmap-bridge.py    (X-Plane UDP backend)
+├──► python/navaid-sim-bridge.py    (X-Plane UDP backend)
 │      derives:
 │        - the LLBG fallback dict
 │        - the RREF dataref subscriptions
@@ -128,13 +188,13 @@ schema.json (canonical, hand-edited)
 │
 ├──► tools/gen_c_schema.py  ─►  c/schema.h  ─►  c/plugin.c  (X-Plane plugin backend)
 │      generates (CMake custom_command, before compile):
-│        ├── CVFR_PORT, CVFR_SCHEMA_VERSION
-│        ├── CVFR_FIELD_<NAME>          string-literal field names
-│        ├── CVFR_FORMAT_<NAME>         per-field printf format
-│        ├── CVFR_FALLBACK_<NAME>       LLBG fallback constants
-│        └── CVFR_JSON_TEMPLATE         single printf template for JSON body
+│        ├── BRIDGE_PORT, BRIDGE_SCHEMA_VERSION
+│        ├── BRIDGE_FIELD_<NAME>          string-literal field names
+│        ├── BRIDGE_FORMAT_<NAME>         per-field printf format
+│        ├── BRIDGE_FALLBACK_<NAME>       LLBG fallback constants
+│        └── BRIDGE_JSON_TEMPLATE         single printf template for JSON body
 │
-└──► tools/cvfrmap-fake.py       (dev simulator, no X-Plane required)
+└──► tools/navaid-sim-fake.py       (dev simulator, no X-Plane required)
        reads schema.json at startup; every field initialised from its
        fallback, then a synthetic orbit overlays the moving fields.
 ```

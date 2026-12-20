@@ -1,6 +1,6 @@
-# cvfr-bridge / C plugin (preferred backend)
+# navaid-sim-bridge / C plugin (preferred backend)
 
-X-Plane plugin (`cvfr-bridge.xpl`) that serves the current aircraft pose as JSON over HTTP on port `2020`. The preferred backend when X-Plane is running on the same machine — lives inside X-Plane, ~10× faster updates than the [Python flavor](../python/), no separate process.
+X-Plane plugin (`navaid-sim-bridge.xpl`) that serves the current aircraft pose as JSON over HTTP on port `2020`. The preferred backend when X-Plane is running on the same machine — lives inside X-Plane, ~10× faster updates than the [Python flavor](../python/), no separate process.
 
 ## Why this instead of the [Python bridge](../python/)
 
@@ -46,11 +46,11 @@ When `sim_ready` is false, position fields fall back to LLBG (Ben Gurion) so the
 Prerequisite: [X-Plane SDK](https://developer.x-plane.com/sdk/plugin-sdk-downloads/), unzipped somewhere. CMake locates it via `SDK_XPLANE` (defaults to `~/supino/XPlaneSDK/SDK`).
 
 ```bash
-cd ~/x-plane-utils/cvfr-bridge
+cd ~/x-plane-utils/navaid-sim-bridge
 ./build.sh
 ```
 
-The script auto-detects your X-Plane install (defaults to `~/X-Plane 12`; override with `XPLANE=...`), builds a universal `arm64+x86_64` `.xpl`, and installs it to `<X-Plane>/Resources/plugins/cvfr-bridge/mac_x64/cvfr-bridge.xpl`.
+The script auto-detects your X-Plane install (defaults to `~/X-Plane 12`; override with `XPLANE=...`), builds a universal `arm64+x86_64` `.xpl`, and installs it to `<X-Plane>/Resources/plugins/navaid-sim-bridge/mac_x64/navaid-sim-bridge.xpl`.
 
 For a clean rebuild: `./build.sh clean`.
 
@@ -59,8 +59,8 @@ Manual build (without the convenience script):
 ```bash
 cmake -B build -DSDK_XPLANE=/path/to/SDK -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-mkdir -p "$XPLANE/Resources/plugins/cvfr-bridge/mac_x64"
-cp build/cvfr-bridge.xpl "$XPLANE/Resources/plugins/cvfr-bridge/mac_x64/"
+mkdir -p "$XPLANE/Resources/plugins/navaid-sim-bridge/mac_x64"
+cp build/navaid-sim-bridge.xpl "$XPLANE/Resources/plugins/navaid-sim-bridge/mac_x64/"
 ```
 
 ## Verify
@@ -72,15 +72,15 @@ $ curl http://localhost:2020/
 {"latitude":32.0055,...
 
 # or check the log
-$ grep cvfr-bridge "$HOME/X-Plane 12/Log.txt"
-cvfr-bridge: HTTP listening on http://0.0.0.0:2020/
-cvfr-bridge: started
+$ grep navaid-sim-bridge "$HOME/X-Plane 12/Log.txt"
+navaid-sim-bridge: HTTP listening on http://0.0.0.0:2020/
+navaid-sim-bridge: started
 ```
 
 ## Uninstall
 
 ```bash
-rm -rf "$HOME/X-Plane 12/Resources/plugins/cvfr-bridge"
+rm -rf "$HOME/X-Plane 12/Resources/plugins/navaid-sim-bridge"
 ```
 
 ## Architecture
@@ -119,8 +119,8 @@ The flight-loop runs on X-Plane's main thread; the HTTP thread is independent an
 If you've been running the Python flavor via XLauncher's "scripts" feature:
 
 1. Build + install this plugin (`./build.sh`).
-2. Stop the Python script (`pkill -f cvfrmap-bridge.py`) — port 2020 must be free for this plugin to bind.
-3. In XLauncher: remove the cvfrmap-bridge.py entry from your profile's "scripts" list (it's no longer needed; the plugin auto-starts with X-Plane).
+2. Stop the Python script (`pkill -f navaid-sim-bridge.py`) — port 2020 must be free for this plugin to bind.
+3. In XLauncher: remove the navaid-sim-bridge.py entry from your profile's "scripts" list (it's no longer needed; the plugin auto-starts with X-Plane).
 4. Launch X-Plane normally. The iPad/web app will see the same JSON on the same port — no client-side changes needed.
 
 If port 2020 is already taken at startup, this plugin logs the conflict to `Log.txt` and stays loaded but inert (no crash). Free the port and restart X-Plane.
